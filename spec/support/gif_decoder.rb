@@ -21,7 +21,7 @@ module GIFDecoder
         label = bytes.getbyte(offset + 1)
         if label == 0xF9
           raise ArgumentError, "invalid graphic control extension" unless bytes.getbyte(offset + 2) == 4
-          flags, delay, transparent = bytes.byteslice(offset + 3, 4).unpack("CvvC")
+          flags, delay, transparent = bytes.byteslice(offset + 3, 4).unpack("CvC")
           gce = {delay: delay * 10, transparent: (flags & 1).positive? ? transparent : nil, disposal: (flags >> 2) & 7}
           offset += 8
         else
@@ -116,7 +116,6 @@ module GIFDecoder
         raise ArgumentError, "invalid GIF LZW code"
       end
       output.concat(entry)
-      break if output.length >= expected
       if previous
         dictionary << previous + [entry.first] if dictionary.length < 4096
         next_code += 1

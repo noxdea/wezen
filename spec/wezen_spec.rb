@@ -92,4 +92,59 @@ RSpec.describe Wezen do
       end
     end
   end
+
+  describe "GIF" do
+    it "erases pixels that become transparent" do
+      clear = "\0\0\0\0".b
+      frames = [red + blue, clear + blue, clear + red, blue + red]
+
+      [true, false].each do |diff|
+        expect(GIFDecoder.decode(Wezen::GIF.encode(animate(2, 1, *frames), dither: :none, diff: diff)).last).to eq(frames)
+      end
+    end
+
+    it "leaves unchanged pixels inside a changed rectangle out of the frame" do
+      noise = Random.new(2).bytes(64 * 64).bytes.map { |value| [value & 7, 0, 0, 255].pack("C4") }.join
+      changed = noise.dup.tap { |rgba| rgba[0, 4] = blue; rgba[-4, 4] = blue }
+      animation = animate(64, 64, noise, changed)
+
+      expect(Wezen::GIF.encode(animation, dither: :none).bytesize).to be < Wezen::GIF.encode(animate(64, 64, noise), dither: :none).bytesize + 300
+      expect(GIFDecoder.decode(Wezen::GIF.encode(animation, dither: :none)).last).to eq([noise, changed])
+    end
+
+    it "round-trips random animations" do
+      random = Random.new(3)
+      30.times do
+        width = random.rand(1..20)
+        height = random.rand(1..20)
+        colors = Array.new(random.rand(1..40)) { [*Array.new(3) { random.rand(256) }, 255].pack("C4") } << "\0\0\0\0".b
+        frames = Array.new(4) { Array.new(width * height) { colors.sample(random: random) }.join }
+
+        expect(GIFDecoder.decode(Wezen::GIF.encode(animate(width, height, *frames), dither: :floyd_steinberg)).last).to eq(frames.chunk_while { |a, b| a == b }.map(&:first))
+      end
+    end
+
+    it "keeps the total duration when delays are not whole centiseconds" do
+      bytes = Wezen::GIF.encode(animate(1, 1, *Array.new(12) { |index| [index * 20, 0, 0, 255].pack("C4") }, delay_ms: 83))
+
+      expect(gif_delays(bytes).sum).to eq(100)
+    end
+
+    it "never rounds a fast frame below two centiseconds" do
+      bytes = Wezen::GIF.encode(animate(1, 1, *Array.new(12) { |index| [index * 20, 0, 0, 255].pack("C4") }, delay_ms: 17))
+
+      expect(gif_delays(bytes)).to all(eq(2))
+    end
+
+    it "plays as many times as the APNG" do
+      repeats = [0, 1, 2, 70_000].map { |plays| Wezen::GIF.encode(animate(1, 1, red, loop: plays))[/NETSCAPE2\.0\x03\x01(..)/mn, 1]&.unpack1("v") }
+
+      expect(repeats).to eq([0, nil, 1, 65_535])
+    end
+
+    it "rejects dimensions and palettes the format cannot store" do
+      expect { Wezen::GIF.encode(animate(65_536, 1, red * 65_536)) }.to raise_error(ArgumentError, /dimensions/)
+      expect { Wezen::GIF.encode(animate(1, 1, red), palette: Wezen::Palette.new([[0, 0, 0]] * 257, nil)) }.to raise_error(ArgumentError, /palette/)
+    end
+  end
 end

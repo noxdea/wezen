@@ -3,7 +3,11 @@
 ## Unreleased
 
 - Build GIF palettes from every color instead of sampled pixels, and stop spending entries on duplicates of the most common color.
+- Erase GIF pixels that become transparent.
+- Shrink GIF frame differences by leaving out unchanged pixels inside the changed rectangle.
+- Play GIFs `loop` times, as APNG does, instead of once more.
 - Fix Bayer dithering that darkened images and shifted between frame rectangles.
+- Raise `ArgumentError` for GIF dimensions or palettes the format cannot store.
 - Speed up GIF encoding, change detection, scaling, and tolerant coalescing.
 
 ## 0.1.1 - 2026-09-21
