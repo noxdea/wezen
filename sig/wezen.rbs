@@ -37,7 +37,7 @@ module Wezen
   end
 
   module Quantize
-    def self.palette: (Animation animation, colors: Integer, ?method: Symbol) -> Palette
+    def self.palette: (Animation animation, colors: Integer, ?method: Symbol, ?spare: bool) -> Palette
     def self.apply: (String rgba, Palette palette, ?width: Integer?, ?height: Integer?, ?dither: Symbol) -> String
   end
 
@@ -62,7 +62,7 @@ module Wezen
       attr_reader kind: Symbol
       attr_reader data: String
     end
-    def self.encode: (width: Integer, height: Integer, events: Array[Event | Array[untyped]], ?title: String?, ?env: Hash[untyped, untyped]) -> String
+    def self.encode: (width: Integer, height: Integer, events: Array[Event | Array[untyped]], ?title: String?, ?env: Hash[untyped, untyped], ?idle_time_limit: Numeric?) -> String
     def self.write: (String path, **untyped) -> String
   end
 end
