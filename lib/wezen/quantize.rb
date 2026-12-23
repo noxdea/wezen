@@ -143,30 +143,31 @@ module Wezen
       end
     end
 
-    # Errors are kept as integers in sixteenths, padded by one pixel on each side.
+    # Errors are sums of sixteenths, padded by one pixel on each side. Only the palette lookup
+    # rounds a color, because dropping the fraction adds noise that also compresses badly.
     def error_diffusion(palette, width, unchanged_index)
       nearest = nearest_colors(palette)
       colors = palette.colors
       transparent_index = palette.transparent_index
-      below = Array.new((width + 2) * 3, 0)
+      below = Array.new((width + 2) * 3, 0.0)
       lambda do |row, _y|
         errors = below
-        below = Array.new(errors.length, 0)
-        red_error = green_error = blue_error = 0
+        below = Array.new(errors.length, 0.0)
+        red_error = green_error = blue_error = 0.0
         offset = 0
         row.map do |pixel|
           offset += 3
           if pixel.nil? || (transparent_index && pixel & 255 < 128)
-            red_error = green_error = blue_error = 0
+            red_error = green_error = blue_error = 0.0
             next pixel ? transparent_index : unchanged_index
           end
-          red = (pixel >> 24) + ((errors[offset] + red_error + 8) >> 4)
-          green = ((pixel >> 16) & 255) + ((errors[offset + 1] + green_error + 8) >> 4)
-          blue = ((pixel >> 8) & 255) + ((errors[offset + 2] + blue_error + 8) >> 4)
-          red = red < 0 ? 0 : 255 if red < 0 || red > 255
-          green = green < 0 ? 0 : 255 if green < 0 || green > 255
-          blue = blue < 0 ? 0 : 255 if blue < 0 || blue > 255
-          index = nearest[(red << 16) | (green << 8) | blue]
+          red = (pixel >> 24) + (errors[offset] + red_error) / 16
+          green = ((pixel >> 16) & 255) + (errors[offset + 1] + green_error) / 16
+          blue = ((pixel >> 8) & 255) + (errors[offset + 2] + blue_error) / 16
+          red = red < 0 ? 0.0 : 255.0 if red < 0 || red > 255
+          green = green < 0 ? 0.0 : 255.0 if green < 0 || green > 255
+          blue = blue < 0 ? 0.0 : 255.0 if blue < 0 || blue > 255
+          index = nearest[(red.round << 16) | (green.round << 8) | blue.round]
           color = colors[index]
           red -= color[0]
           green -= color[1]

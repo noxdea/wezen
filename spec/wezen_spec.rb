@@ -91,6 +91,16 @@ RSpec.describe Wezen do
         expect(indices.sum { |index| index * 40 }.fdiv(indices.length)).to be_within(1).of(60)
       end
     end
+
+    it "keeps flat colors between two palette colors when diffusing errors" do
+      palette = Wezen::Palette.new([[100, 100, 100], [110, 110, 110]], nil)
+
+      [101, 105, 109].each do |level|
+        pixels = [level, level, level, 255].pack("C4") * (128 * 128)
+        indices = Wezen::Quantize.apply(pixels, palette, width: 128, height: 128, dither: :floyd_steinberg).bytes
+        expect(100 + indices.sum.fdiv(indices.length) * 10).to be_within(0.1).of(level)
+      end
+    end
   end
 
   describe "GIF" do
