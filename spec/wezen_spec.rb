@@ -190,4 +190,26 @@ RSpec.describe Wezen do
       expect(animate(2, 1, red * 2, red + near).coalesce(tolerance: 1).size).to eq(2)
     end
   end
+
+  describe "casts" do
+    def data(*events, **options) = Wezen::Cast.encode(width: 80, height: 24, events: events, **options).lines.drop(1).map { |line| JSON.parse(line).last }
+
+    it "joins characters split across terminal reads" do
+      bytes = "\u65e5\u672c".b
+      [Encoding::BINARY, Encoding::UTF_8].each do |encoding|
+        chunks = [bytes[0, 4], bytes[4..]].map { |chunk| chunk.dup.force_encoding(encoding) }
+        expect(data([0, :output, chunks[0]], [0.5, :input, "x"], [1, :output, chunks[1]])).to eq(["\u65e5", "x", "\u672c"])
+      end
+    end
+
+    it "replaces bytes that are not text" do
+      expect(data([0, :output, "a\xFFb"], [1, :output, "\xE6".b])).to eq(["a\uFFFDb", "", "\uFFFD"])
+    end
+
+    it "writes markers and the idle time limit" do
+      cast = Wezen::Cast.encode(width: 80, height: 24, events: [[1.5, :marker, "Tests"]], idle_time_limit: 2)
+      expect(cast.lines.map { |line| JSON.parse(line) }).to match([a_hash_including("idle_time_limit" => 2.0), [1.5, "m", "Tests"]])
+      expect { Wezen::Cast.encode(width: 80, height: 24, events: [], idle_time_limit: 0) }.to raise_error(ArgumentError)
+    end
+  end
 end

@@ -75,7 +75,8 @@ Wezen::APNG.write("demo.apng", animation)
 Wezen::GIF.write("demo.gif", animation, dither: :bayer)
 ```
 
-Frames are packed RGBA strings in row-major order. `Animation#add` merges
+Frames are packed RGBA strings in row-major order. `Animation.new` accepts
+`loop:`, the number of times to play, where `0` repeats forever. `Animation#add` merges
 identical consecutive frames and adds their delays automatically.
 
 ## Output formats
@@ -85,7 +86,7 @@ identical consecutive frames and adds their delays automatically.
 | APNG | Lossless animation | Preserves RGBA pixels and stores changed rectangles when possible |
 | GIF89a | Broad compatibility | Uses a deterministic global palette with optional dithering |
 | PNG | Still frames | Writes a single lossless RGBA image |
-| Asciinema v2 | Terminal sessions | Writes chronological output, input, and resize events as JSON Lines |
+| Asciinema v2 | Terminal sessions | Writes chronological output, input, resize, and marker events as JSON Lines |
 
 ### APNG
 
@@ -114,6 +115,10 @@ Wezen::GIF.write(
 Provide a `Wezen::Palette` when the recording needs a fixed application palette.
 Supported dithering modes are `:floyd_steinberg`, `:bayer`, and `:none`.
 
+Colors are kept exactly when the animation has no more than `colors` of them.
+Otherwise a frame difference uses one palette entry to mark unchanged pixels.
+Delays are stored in centiseconds, rounded so that the total duration is kept.
+
 ### PNG
 
 Write a single packed RGBA frame:
@@ -138,11 +143,17 @@ Wezen::Cast.write(
   width: 80,
   height: 24,
   title: "Test run",
+  idle_time_limit: 2,
   events: events
 )
 ```
 
-Event kinds are `:output`, `:input`, and `:resize`.
+Event kinds are `:output`, `:input`, `:resize`, and `:marker`. A marker's data is
+its label, which players show as a chapter. `idle_time_limit` caps pauses during
+playback, in seconds.
+
+Output and input data can be raw terminal bytes. A character split across two
+events is joined, and bytes that are not UTF-8 become U+FFFD.
 
 ## Transform animations
 

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add `:marker` events and `idle_time_limit:` to asciinema casts.
+- Accept raw terminal bytes in casts: join characters split across events and replace invalid bytes instead of raising.
 - Build GIF palettes from every color instead of sampled pixels, and stop spending entries on duplicates of the most common color.
 - Erase GIF pixels that become transparent.
 - Shrink GIF frame differences by leaving out unchanged pixels inside the changed rectangle.
