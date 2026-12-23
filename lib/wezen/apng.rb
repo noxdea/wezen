@@ -2,6 +2,7 @@
 
 module Wezen
   module APNG
+    MAX_UINT16 = 65_535
     module_function
 
     def encode(animation, compression: 9, diff: true)
@@ -41,15 +42,10 @@ module Wezen
       bounds = Image.diff_bounds(previous, current, animation.width, animation.height)
       return [[0, 0, 1, 1], "\0\0\0\0".b, 1] unless bounds
 
-      x, y, width, height = bounds
       patch = Image.crop(current, animation.width, animation.height, bounds)
-      # APNG source blending is exact for the opaque UI pixels this encoder targets.
-      # Fall back to a complete frame when alpha would make source-over lossy.
-      if patch.bytes.each_slice(4).any? { |pixel| pixel[3] != 255 }
-        [[0, 0, animation.width, animation.height], current, 0]
-      else
-        [[x, y, width, height], patch, 1]
-      end
+      # Blending over the canvas is only exact for opaque pixels; anything else replaces the rectangle.
+      opaque = patch.unpack("N*").all? { |pixel| pixel & 255 == 255 }
+      [bounds, patch, opaque ? 1 : 0]
     end
 
     def scanlines(rgba, width, height)
@@ -58,13 +54,15 @@ module Wezen
       raw
     end
 
+    # The numerator is a 16-bit field, so long delays trade precision for range.
     def delay(milliseconds)
-      milliseconds = Integer(milliseconds)
       return [0, 1000] if milliseconds.zero?
-      denominator = 1000
-      numerator = milliseconds
-      common = numerator.gcd(denominator)
-      [numerator / common, denominator / common]
+
+      common = milliseconds.gcd(1000)
+      return [milliseconds / common, 1000 / common] if milliseconds / common <= MAX_UINT16
+
+      denominator = [100, 10].find { |candidate| milliseconds * candidate / 1000 < MAX_UINT16 } || 1
+      [(milliseconds * denominator / 1000.0).round.clamp(0, MAX_UINT16), denominator]
     end
     private_class_method :rectangle, :scanlines, :delay
   end

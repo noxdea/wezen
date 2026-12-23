@@ -147,4 +147,25 @@ RSpec.describe Wezen do
       expect { Wezen::GIF.encode(animate(1, 1, red), palette: Wezen::Palette.new([[0, 0, 0]] * 257, nil)) }.to raise_error(ArgumentError, /palette/)
     end
   end
+
+  describe "APNG" do
+    it "stores changed rectangles of translucent frames" do
+      glass = [10, 20, 30, 100].pack("C4")
+      first = red * 400
+      second = first.dup.tap { |rgba| rgba[4, 8] = glass + "\0\0\0\0".b }
+      bytes = Wezen::APNG.encode(animate(20, 20, first, second))
+
+      expect(APNGDecoder.decode(bytes).last).to eq([first, second])
+      expect(bytes.b.scan(/fcTL(.{26})/mn).last.first.unpack("N5")).to eq([1, 2, 1, 1, 0])
+    end
+
+    it "keeps delays longer than a 16-bit numerator" do
+      delays = [70_001, 700_001, 7_000_001].map do |delay|
+        numerator, denominator = Wezen::APNG.encode(animate(1, 1, red, delay_ms: delay)).b[/fcTL(.{26})/mn, 1].unpack("N5n2").last(2)
+        numerator.fdiv(denominator)
+      end
+
+      expect(delays).to eq([700.0 / 10, 700.0, 7000.0])
+    end
+  end
 end

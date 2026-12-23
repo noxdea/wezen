@@ -7,6 +7,8 @@
 - Shrink GIF frame differences by leaving out unchanged pixels inside the changed rectangle.
 - Play GIFs `loop` times, as APNG does, instead of once more.
 - Fix Bayer dithering that darkened images and shifted between frame rectangles.
+- Fix APNG delays above 65.535 seconds that wrapped to a shorter time.
+- Store changed rectangles for translucent APNG frames instead of complete frames.
 - Raise `ArgumentError` for GIF dimensions or palettes the format cannot store.
 - Speed up GIF encoding, change detection, scaling, and tolerant coalescing.
 
