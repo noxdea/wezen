@@ -168,4 +168,26 @@ RSpec.describe Wezen do
       expect(delays).to eq([700.0 / 10, 700.0, 7000.0])
     end
   end
+
+  describe "transformations" do
+    let(:ramp) { animate(1, 1, *Array.new(100) { |index| [index, 0, 0, 255].pack("C4") }, delay_ms: 10) }
+
+    it "keeps the duration when lowering the frame rate" do
+      expect([7, 12, 30, 60].map { |fps| ramp.drop_to(fps: fps).duration_ms }).to all(eq(1000))
+      expect(ramp.drop_to(fps: 12).size).to eq(12)
+      expect(animate(1, 1, red).drop_to(fps: 12).duration_ms).to eq(100)
+      expect { ramp.drop_to(fps: Float::INFINITY) }.to raise_error(ArgumentError)
+    end
+
+    it "does not tint scaled edges with transparent pixels" do
+      expect(Wezen::Image.scale(red + "\0\0\0\0".b, 2, 1, to_width: 1, to_height: 1).bytes).to eq([255, 0, 0, 128])
+      expect(Wezen::Image.scale(red + blue, 2, 1, to_width: 4, to_height: 2)).to eq((red * 2 + blue * 2) * 2)
+    end
+
+    it "coalesces only within the tolerance" do
+      near = [253, 2, 0, 255].pack("C4")
+      expect(animate(2, 1, red * 2, red + near).coalesce(tolerance: 2).size).to eq(1)
+      expect(animate(2, 1, red * 2, red + near).coalesce(tolerance: 1).size).to eq(2)
+    end
+  end
 end

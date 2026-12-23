@@ -5,10 +5,12 @@
 - Build GIF palettes from every color instead of sampled pixels, and stop spending entries on duplicates of the most common color.
 - Erase GIF pixels that become transparent.
 - Shrink GIF frame differences by leaving out unchanged pixels inside the changed rectangle.
+- Keep the total duration when rounding GIF delays and in `Animation#drop_to`.
 - Play GIFs `loop` times, as APNG does, instead of once more.
 - Fix Bayer dithering that darkened images and shifted between frame rectangles.
 - Fix APNG delays above 65.535 seconds that wrapped to a shorter time.
 - Store changed rectangles for translucent APNG frames instead of complete frames.
+- Weight colors by alpha in `Image.scale` so transparent pixels no longer tint edges.
 - Raise `ArgumentError` for GIF dimensions or palettes the format cannot store.
 - Speed up GIF encoding, change detection, scaling, and tolerant coalescing.
 

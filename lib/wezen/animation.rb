@@ -73,19 +73,21 @@ module Wezen
 
     def drop_to(fps:)
       fps = Float(fps)
-      raise ArgumentError, "fps must be positive" unless fps.positive?
-      interval = 1000.0 / fps
+      raise ArgumentError, "fps must be positive" unless fps.positive? && fps.finite?
       result = self.class.new(width: @width, height: @height, loop: @loop)
-      elapsed = 0.0
-      next_sample = 0.0
+      total = duration_ms
+      return @frames.empty? ? result : result << @frames.first if total.zero?
+
+      elapsed = 0
+      shown = 0
       each do |frame|
-        frame_start = elapsed
-        frame_end = elapsed + frame.delay_ms
-        while next_sample < frame_end || (result.size.zero? && next_sample == frame_start)
-          result.add(frame.rgba, delay_ms: interval.round)
-          next_sample += interval
-        end
-        elapsed = frame_end
+        elapsed += frame.delay_ms
+        # The frame stays on screen until the first sample at or after its end.
+        finish = [((elapsed * fps / 1000).ceil * 1000 / fps).round, total].min
+        next if finish == shown
+
+        result.add(frame.rgba, delay_ms: finish - shown)
+        shown = finish
       end
       result
     end
@@ -96,7 +98,11 @@ module Wezen
       return true if left == right
       return false unless tolerance.positive? && left.bytesize == right.bytesize
 
-      left.bytes.zip(right.bytes).all? { |a, b| (a - b).abs <= tolerance }
+      0.step(left.bytesize - 1, 4096).all? do |offset|
+        before = left.byteslice(offset, 4096)
+        after = right.byteslice(offset, 4096)
+        before == after || before.bytes.zip(after.bytes).all? { |a, b| (a - b).abs <= tolerance }
+      end
     end
   end
 end

@@ -10,25 +10,39 @@ module Wezen
       validate!(rgba, width, height)
       raise ArgumentError, "invalid target dimensions" unless to_width.positive? && to_height.positive?
 
-      output = String.new(capacity: to_width * to_height * 4, encoding: Encoding::BINARY)
-      to_height.times do |dy|
-        y0 = dy * height.fdiv(to_height); y1 = (dy + 1) * height.fdiv(to_height)
-        to_width.times do |dx|
-          x0 = dx * width.fdiv(to_width); x1 = (dx + 1) * width.fdiv(to_width)
-          sx0 = x0.floor; sx1 = [x1.ceil, width].min
-          sy0 = y0.floor; sy1 = [y1.ceil, height].min
-          count = 0; sum = [0, 0, 0, 0]
-          (sy0...sy1).each do |sy|
-            (sx0...sx1).each do |sx|
-              pixel = rgba.byteslice((sy * width + sx) * 4, 4).bytes
-              4.times { |channel| sum[channel] += pixel[channel] }
-              count += 1
-            end
-          end
-          output << sum.map { |value| (value.to_f / count).round }.pack("C4")
+      columns = source_ranges(width, to_width)
+      bins = {}
+      source_ranges(height, to_height).map do |rows|
+        bins.delete_if { |y, _sums| y < rows.begin }
+        totals = rows.map { |y| bins[y] ||= bin_row(rgba, width, y, columns) }
+        totals = totals.length == 1 ? totals.first : totals.transpose.map(&:sum)
+        columns.each_with_index.flat_map do |range, x|
+          red, green, blue, alpha = totals[x * 4, 4]
+          next [0, 0, 0, 0] if alpha.zero?
+
+          [round_divide(red, alpha), round_divide(green, alpha), round_divide(blue, alpha), round_divide(alpha, range.size * rows.size)]
+        end.pack("C*")
+      end.join
+    end
+
+    def source_ranges(size, to_size) = Array.new(to_size) { |index| (index * size / to_size)...-(-(index + 1) * size / to_size) }
+    def round_divide(value, divisor) = (2 * value + divisor) / (2 * divisor)
+
+    # Colors are weighted by alpha so transparent pixels do not tint their neighbors.
+    def bin_row(rgba, width, y, columns)
+      pixels = rgba.unpack("N#{width}", offset: y * width * 4)
+      columns.flat_map do |range|
+        red = green = blue = alpha_sum = 0
+        range.each do |x|
+          pixel = pixels[x]
+          alpha = pixel & 255
+          red += (pixel >> 24) * alpha
+          green += ((pixel >> 16) & 255) * alpha
+          blue += ((pixel >> 8) & 255) * alpha
+          alpha_sum += alpha
         end
+        [red, green, blue, alpha_sum]
       end
-      output
     end
 
     def crop(rgba, width, height, bounds)
@@ -80,24 +94,19 @@ module Wezen
 
     def diff_bounds(previous, current, width, height)
       validate!(previous, width, height); validate!(current, width, height)
-      min_x = width; min_y = height; max_x = -1; max_y = -1
       row_bytes = width * 4
+      min_x = width; max_x = -1; min_y = nil; max_y = nil
       height.times do |y|
-        row_offset = y * row_bytes
-        next if previous.byteslice(row_offset, row_bytes) == current.byteslice(row_offset, row_bytes)
+        before = previous.byteslice(y * row_bytes, row_bytes)
+        after = current.byteslice(y * row_bytes, row_bytes)
+        next if before == after
 
-        width.times do |x|
-          offset = row_offset + x * 4
-          different = previous.getbyte(offset) != current.getbyte(offset) ||
-            previous.getbyte(offset + 1) != current.getbyte(offset + 1) ||
-            previous.getbyte(offset + 2) != current.getbyte(offset + 2) ||
-            previous.getbyte(offset + 3) != current.getbyte(offset + 3)
-          if different
-            min_x = x if x < min_x; min_y = y if y < min_y; max_x = x if x > max_x; max_y = y if y > max_y
-          end
-        end
+        min_y ||= y; max_y = y
+        # Only pixels outside the bounds found so far can widen them.
+        min_x = (0...min_x).bsearch { |x| before.byteslice(0, (x + 1) * 4) != after.byteslice(0, (x + 1) * 4) } || min_x
+        max_x = (max_x + 1..width).bsearch { |x| before.byteslice(x * 4..) == after.byteslice(x * 4..) } - 1
       end
-      max_x.negative? ? nil : [min_x, min_y, max_x - min_x + 1, max_y - min_y + 1]
+      min_y && [min_x, min_y, max_x - min_x + 1, max_y - min_y + 1]
     end
 
     def bounds(value)
@@ -110,6 +119,6 @@ module Wezen
       raise ArgumentError, "invalid dimensions" unless Integer(width).positive? && Integer(height).positive?
       raise ArgumentError, "invalid RGBA pixels" unless rgba.bytesize == width * height * 4
     end
-    private_class_method :validate!
+    private_class_method :source_ranges, :round_divide, :bin_row, :validate!
   end
 end
