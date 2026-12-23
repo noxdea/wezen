@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.2 - 2026-12-24
 
 - Add `:marker` events and `idle_time_limit:` to asciinema casts.
 - Accept raw terminal bytes in casts: join characters split across events and replace invalid bytes instead of raising.
