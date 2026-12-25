@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Store only the pixels that changed in APNG frames. A recording whose cursor and clock change in opposite corners takes 99 KB instead of 815 KB.
+- Compress gradients and photographs in PNG and APNG files as differences between rows. A shader preview takes 10 KB instead of 190 KB.
+- Encode GIF frames that change little about three times as fast.
+
 ## 0.1.2 - 2026-12-24
 
 - Add `:marker` events and `idle_time_limit:` to asciinema casts.

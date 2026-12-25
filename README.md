@@ -83,7 +83,7 @@ identical consecutive frames and adds their delays automatically.
 
 | Format | Use case | Behavior |
 |---|---|---|
-| APNG | Lossless animation | Preserves RGBA pixels and stores changed rectangles when possible |
+| APNG | Lossless animation | Preserves RGBA pixels and stores only changed pixels when possible |
 | GIF89a | Broad compatibility | Uses a deterministic global palette with optional dithering |
 | PNG | Still frames | Writes a single lossless RGBA image |
 | Asciinema v2 | Terminal sessions | Writes chronological output, input, resize, and marker events as JSON Lines |

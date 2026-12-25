@@ -169,6 +169,34 @@ RSpec.describe Wezen do
       expect(bytes.b.scan(/fcTL(.{26})/mn).last.first.unpack("N5")).to eq([1, 2, 1, 1, 0])
     end
 
+    it "stores only the changed pixels of opaque frames" do
+      noise = Random.new(1).bytes(64 * 64 * 3).unpack("a3" * 64 * 64).map { |rgb| rgb + "\xFF".b }.join
+      changed = noise.dup.tap { |rgba| [0, 64 * 64 - 1].each { |pixel| rgba[pixel * 4, 4] = red } }
+      bytes = Wezen::APNG.encode(animate(64, 64, noise, changed))
+
+      expect(APNGDecoder.decode(bytes).last).to eq([noise, changed])
+      expect(bytes.bytesize).to be < Wezen::PNG.encode(64, 64, noise).bytesize + 300
+    end
+
+    it "round-trips gradients in a fraction of the size" do
+      frames = Array.new(3) { |shift| Array.new(256 * 64) { |i| [i % 256, (i / 256 * 3 + shift) % 256, (i / 256 + i) % 256, 255].pack("C4") }.join }
+      bytes = Wezen::APNG.encode(animate(256, 64, *frames))
+
+      expect(APNGDecoder.decode(bytes).last).to eq(frames)
+      expect(bytes.bytesize).to be < 256 * 64 * 4 / 20
+    end
+
+    it "round-trips random animations" do
+      random = Random.new(4)
+      40.times do
+        width, height = random.rand(1..20), random.rand(1..20)
+        colors = Array.new(random.rand(1..40)) { [*Array.new(3) { random.rand(256) }, [0, 90, 255, 255, 255].sample(random: random)].pack("C4") }
+        frames = Array.new(4) { Array.new(width * height) { colors.sample(random: random) }.join }
+
+        expect(APNGDecoder.decode(Wezen::APNG.encode(animate(width, height, *frames))).last).to eq(frames.chunk_while { |a, b| a == b }.map(&:first))
+      end
+    end
+
     it "keeps delays longer than a 16-bit numerator" do
       delays = [70_001, 700_001, 7_000_001].map do |delay|
         numerator, denominator = Wezen::APNG.encode(animate(1, 1, red, delay_ms: delay)).b[/fcTL(.{26})/mn, 1].unpack("N5n2").last(2)

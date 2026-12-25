@@ -69,9 +69,11 @@ module APNGDecoder
     output = +"".b
     height.times do |row|
       filter = raw.getbyte(row * (stride + 1))
-      raise ArgumentError, "unsupported APNG filter" unless filter.zero?
+      raise ArgumentError, "unsupported APNG filter" unless [0, 2].include?(filter)
 
-      output << raw.byteslice(row * (stride + 1) + 1, stride)
+      line = raw.byteslice(row * (stride + 1) + 1, stride)
+      line = line.bytes.zip(output.byteslice(-stride, stride).to_s.bytes).map { |byte, above| (byte + above.to_i) & 255 }.pack("C*") if filter == 2
+      output << line
     end
     output
   end
