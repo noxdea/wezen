@@ -14,12 +14,11 @@ module Wezen
       output << PNG.chunk("acTL", [frames.length, animation.loop].pack("N2"))
       previous = nil
       frames.each_with_index do |frame, index|
-        rect, pixels, blend = rectangle(animation, previous, frame.rgba, diff && index.positive?)
+        rect, pixels, changes = rectangle(animation, previous, frame.rgba, diff && index.positive?)
+        compressed, blended = PNG.compress(pixels, rect[2], rect[3], compression, changes: changes)
         delay_num, delay_den = delay(frame.delay_ms)
-        output << PNG.chunk("fcTL", [sequence, rect[2], rect[3], rect[0], rect[1], delay_num, delay_den, 0, blend].pack("N5n2C2"))
+        output << PNG.chunk("fcTL", [sequence, rect[2], rect[3], rect[0], rect[1], delay_num, delay_den, 0, blended ? 1 : 0].pack("N5n2C2"))
         sequence += 1
-        scanlines = scanlines(pixels, rect[2], rect[3])
-        compressed = Zlib::Deflate.deflate(scanlines, Integer(compression))
         if index.zero?
           output << PNG.chunk("IDAT", compressed)
         else
@@ -36,22 +35,32 @@ module Wezen
       path
     end
 
+    # Returns the changed area and its pixels, then if possible only the changed pixels to blend over the previous frame.
     def rectangle(animation, previous, current, use_diff)
-      return [[0, 0, animation.width, animation.height], current, 0] unless use_diff && previous
+      return [[0, 0, animation.width, animation.height], current] unless use_diff && previous
 
       bounds = Image.diff_bounds(previous, current, animation.width, animation.height)
-      return [[0, 0, 1, 1], "\0\0\0\0".b, 1] unless bounds
+      return [[0, 0, 1, 1], current.byteslice(0, 4)] unless bounds
 
       patch = Image.crop(current, animation.width, animation.height, bounds)
-      # Blending over the canvas is only exact for opaque pixels; anything else replaces the rectangle.
-      opaque = patch.unpack("N*").all? { |pixel| pixel & 255 == 255 }
-      [bounds, patch, opaque ? 1 : 0]
+      [bounds, patch, changes(Image.crop(previous, animation.width, animation.height, bounds), patch, bounds[2] * 4)]
     end
 
-    def scanlines(rgba, width, height)
-      raw = String.new(encoding: Encoding::BINARY)
-      height.times { |row| raw << "\0" << rgba.byteslice(row * width * 4, width * 4) }
-      raw
+    # Leaves unchanged pixels transparent. Returns nil if a changed pixel is not opaque, which cannot be blended exactly.
+    def changes(before, after, stride)
+      unchanged_row = "\0".b * stride
+      0.step(after.bytesize - 1, stride).map do |offset|
+        row, old = after.byteslice(offset, stride), before.byteslice(offset, stride)
+        next unchanged_row if row == old
+
+        pixels = row.unpack("N*").zip(old.unpack("N*")).map do |pixel, previous|
+          next 0 if pixel == previous
+          return nil unless pixel & 255 == 255
+
+          pixel
+        end
+        pixels.pack("N*")
+      end.join
     end
 
     # The numerator is a 16-bit field, so long delays trade precision for range.
@@ -64,6 +73,6 @@ module Wezen
       denominator = [100, 10].find { |candidate| milliseconds * candidate / 1000 < MAX_UINT16 } || 1
       [(milliseconds * denominator / 1000.0).round.clamp(0, MAX_UINT16), denominator]
     end
-    private_class_method :rectangle, :scanlines, :delay
+    private_class_method :rectangle, :changes, :delay
   end
 end

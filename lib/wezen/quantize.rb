@@ -38,7 +38,16 @@ module Wezen
       row_bytes = width * 4
       quantize_row = dither == :floyd_steinberg ? error_diffusion(palette, width, unchanged_index) : threshold(palette, dither, origin, unchanged_index)
       output = String.new(capacity: width * height, encoding: Encoding::BINARY)
+      unchanged_row = [unchanged_index].pack("C") * width if previous
+      skipped = false
       height.times do |y|
+        if previous && previous.byteslice(y * row_bytes, row_bytes) == rgba.byteslice(y * row_bytes, row_bytes)
+          # An empty row drops the errors of the row above.
+          quantize_row.call([], y) unless skipped
+          skipped = true
+          next output << unchanged_row
+        end
+        skipped = false
         row = rgba.unpack("N#{width}", offset: y * row_bytes)
         if previous
           before = previous.unpack("N#{width}", offset: y * row_bytes)
