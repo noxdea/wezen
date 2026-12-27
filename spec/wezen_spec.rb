@@ -130,8 +130,20 @@ RSpec.describe Wezen do
         colors = Array.new(random.rand(1..40)) { [*Array.new(3) { random.rand(256) }, 255].pack("C4") } << "\0\0\0\0".b
         frames = Array.new(4) { Array.new(width * height) { colors.sample(random: random) }.join }
 
-        expect(GIFDecoder.decode(Wezen::GIF.encode(animate(width, height, *frames), dither: :floyd_steinberg)).last).to eq(frames.chunk_while { |a, b| a == b }.map(&:first))
+        %i[global adaptive].each do |palette|
+          expect(GIFDecoder.decode(Wezen::GIF.encode(animate(width, height, *frames), palette: palette, dither: :floyd_steinberg)).last).to eq(frames.chunk_while { |a, b| a == b }.map(&:first))
+        end
       end
+    end
+
+    it "keeps the colors of every frame with adaptive palettes" do
+      frames = Array.new(3) { |scene| Array.new(200) { |index| [index, scene * 80, 255 - index, 255].pack("C4") }.join }
+      many = Array.new(256) { |index| [index, 1, 2, 255].pack("C4") }.join
+      partly = frames.last.dup.tap { |rgba| rgba[0, 400] = frames.first[400, 400] }
+
+      expect(GIFDecoder.decode(Wezen::GIF.encode(animate(20, 10, *frames, partly), palette: :adaptive)).last).to eq([*frames, partly])
+      expect(GIFDecoder.decode(Wezen::GIF.encode(animate(16, 16, many), palette: :adaptive)).last).to eq([many])
+      expect(GIFDecoder.decode(Wezen::GIF.encode(animate(20, 10, *frames), palette: :adaptive, colors: 2)).last.map { |rgba| rgba.unpack("N*").uniq.length }).to all(eq(2))
     end
 
     it "keeps the total duration when delays are not whole centiseconds" do

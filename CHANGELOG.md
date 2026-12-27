@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Choose colors for each frame with `palette: :adaptive` in `GIF.encode`, which gave the same result as `:global`.
 - Store only the pixels that changed in APNG frames. A recording whose cursor and clock change in opposite corners takes 99 KB instead of 815 KB.
 - Compress gradients and photographs in PNG and APNG files as differences between rows. A shader preview takes 10 KB instead of 190 KB.
 - Encode GIF frames that change little about three times as fast.

@@ -22,6 +22,6 @@ and tie-breaking are stable so identical inputs produce byte-identical output.
 
 Palette construction is reproducible and shared across frames, which keeps
 GIF output simple and suitable for size budgets. A global palette can represent
-some local gradients less accurately than a per-frame palette; revisit this if
-measured media quality requires adaptive palettes without compromising
-determinism.
+some local gradients less accurately than a per-frame palette, so
+`palette: :adaptive` offers one for animations with several scenes. It is as
+deterministic, but the files are larger, so the global palette stays the default.

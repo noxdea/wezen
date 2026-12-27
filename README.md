@@ -84,7 +84,7 @@ identical consecutive frames and adds their delays automatically.
 | Format | Use case | Behavior |
 |---|---|---|
 | APNG | Lossless animation | Preserves RGBA pixels and stores only changed pixels when possible |
-| GIF89a | Broad compatibility | Uses a deterministic global palette with optional dithering |
+| GIF89a | Broad compatibility | Uses a deterministic palette for the animation or for each frame, with optional dithering |
 | PNG | Still frames | Writes a single lossless RGBA image |
 | Asciinema v2 | Terminal sessions | Writes chronological output, input, resize, and marker events as JSON Lines |
 
@@ -115,8 +115,12 @@ Wezen::GIF.write(
 Provide a `Wezen::Palette` when the recording needs a fixed application palette.
 Supported dithering modes are `:floyd_steinberg`, `:bayer`, and `:none`.
 
+`palette: :adaptive` chooses colors for each frame. Animations that cut between
+different scenes look better with it, but their files are larger.
+
 Colors are kept exactly when the animation has no more than `colors` of them.
 Otherwise a frame difference uses one palette entry to mark unchanged pixels.
+With `:adaptive`, that holds for each frame instead of the animation.
 Delays are stored in centiseconds, rounded so that the total duration is kept.
 
 ### PNG

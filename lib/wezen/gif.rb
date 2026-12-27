@@ -3,6 +3,8 @@
 module Wezen
   module GIF
     MAX_UINT16 = 65_535
+    ColorTable = Data.define(:palette, :bits, :unchanged_index)
+    private_constant :ColorTable
     module_function
 
     def encode(animation, colors: 256, palette: :global, dither: :floyd_steinberg, diff: true)
@@ -14,44 +16,61 @@ module Wezen
       raise ArgumentError, "palette must contain between 1 and 256 colors" if palette.respond_to?(:colors) && !palette.colors.length.between?(1, 256)
 
       frames = animation.each.to_a
-      source_palette = palette.respond_to?(:colors) ? palette : Quantize.palette(animation, colors: limit, spare: diff && frames.length > 1)
-      color_count = source_palette.colors.length
-      bits = [Math.log2(color_count).ceil, 1].max
-      table_size = 1 << bits
-      colors_table = source_palette.colors + Array.new(table_size - color_count, [0, 0, 0])
-      unchanged_index = source_palette.transparent_index || (color_count if color_count < table_size)
-      output = "GIF89a".b
-      output << [animation.width, animation.height, 0x80 | ((bits - 1) << 4) | (bits - 1), 0, 0].pack("vvC3")
-      colors_table.each { |color| output << color.pack("C3") }
-      output << loop_extension(animation.loop)
-
+      shared = color_table(palette.respond_to?(:colors) ? palette : Quantize.palette(animation, colors: limit, spare: diff && frames.length > 1)) unless palette == :adaptive
       full = [0, 0, animation.width, animation.height]
       delays = delays(frames)
-      previous = nil
-      frames.each_with_index do |frame, index|
+      previous = first = nil
+      images = frames.each_with_index.map do |frame, index|
         following = frames[index + 1]
         # GIF can only erase pixels by clearing the area of the frame that drew them.
-        erase = following && source_palette.transparent_index && erases?(frame.rgba, following.rgba, animation.width)
+        erase = following && (!shared || shared.palette.transparent_index) && erases?(frame.rgba, following.rgba, animation.width)
         rect = full
         rect = Image.diff_bounds(previous, frame.rgba, animation.width, animation.height) || [0, 0, 1, 1] if previous && !erase
         x, y, width, height = rect
+        pixels = crop(frame.rgba, animation, rect)
+        before = crop(previous, animation, rect) if previous
+        table = shared || adaptive_table(pixels, before, before || erase ? [limit, 255].min : limit)
+        first ||= table
+        unchanged_index = table.unchanged_index
         patch = Quantize.apply_with_size(
-          crop(frame.rgba, animation, rect), source_palette, width: width, height: height, dither: dither, origin: [x, y],
-          previous: (crop(previous, animation, rect) if previous && unchanged_index), unchanged_index: unchanged_index
+          pixels, table.palette, width: width, height: height, dither: dither, origin: [x, y],
+          previous: (before if unchanged_index), unchanged_index: unchanged_index
         )
         # Some decoders clear to an opaque background unless the frame also declares a transparent index.
         transparent = unchanged_index if unchanged_index && (erase || patch.include?(unchanged_index.chr))
-        output << graphic_control(delays[index], transparent, erase ? 2 : 0)
-        output << image_descriptor(rect)
-        output << sub_blocks(lzw(patch, [bits, 2].max), [bits, 2].max)
         previous = diff && !erase ? frame.rgba : nil
+        graphic_control(delays[index], transparent, erase ? 2 : 0) + image_descriptor(rect, (table unless table.equal?(first))) +
+          sub_blocks(lzw(patch, [table.bits, 2].max), [table.bits, 2].max)
       end
-      output << "\x3B".b
+      header = [animation.width, animation.height, 0x80 | ((first.bits - 1) << 4) | (first.bits - 1), 0, 0].pack("vvC3")
+      ["GIF89a".b, header, color_bytes(first), loop_extension(animation.loop), *images, "\x3B".b].join
     end
 
     def write(path, animation, **options)
       File.binwrite(path, encode(animation, **options))
       path
+    end
+
+    # `spare` makes room for an index of unchanged pixels.
+    def color_table(palette, spare: 0)
+      count = palette.colors.length
+      bits = [Math.log2(count + (palette.transparent_index ? 0 : spare)).ceil, 1].max
+      ColorTable.new(palette, bits, palette.transparent_index || (count if count < 1 << bits))
+    end
+
+    # The colors of the pixels that this frame changes.
+    def adaptive_table(pixels, before, limit)
+      if before
+        changed = pixels.unpack("N*").zip(before.unpack("N*")).filter_map { |pixel, old| pixel unless pixel == old }
+        pixels = changed.pack("N*") unless changed.empty?
+      end
+      drawn = Animation.new(width: pixels.bytesize / 4, height: 1).add(pixels, delay_ms: 0)
+      color_table(Quantize.palette(drawn, colors: limit), spare: limit < 256 ? 1 : 0)
+    end
+
+    def color_bytes(table)
+      colors = table.palette.colors
+      (colors + Array.new((1 << table.bits) - colors.length, [0, 0, 0])).flatten.pack("C*")
     end
 
     def crop(rgba, animation, rect)
@@ -92,9 +111,9 @@ module Wezen
       "!\xF9\x04".b + [disposal << 2 | (transparent_index ? 1 : 0), delay, transparent_index || 0].pack("CvC") + "\0".b
     end
 
-    def image_descriptor(rect)
+    def image_descriptor(rect, table)
       x, y, width, height = rect
-      [44, x, y, width, height, 0].pack("CvvvvC")
+      [44, x, y, width, height, table ? 0x80 | (table.bits - 1) : 0].pack("CvvvvC") + (table ? color_bytes(table) : "".b)
     end
 
     def sub_blocks(bytes, minimum_code_size)
@@ -168,7 +187,7 @@ module Wezen
       end
     end
 
-    private_class_method :crop, :erases?, :delays, :loop_extension, :graphic_control, :image_descriptor,
+    private_class_method :color_table, :adaptive_table, :color_bytes, :crop, :erases?, :delays, :loop_extension, :graphic_control, :image_descriptor,
       :sub_blocks, :lzw
   end
 end
