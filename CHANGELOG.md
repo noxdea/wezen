@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.3 - 2026-12-28
 
 - Choose colors for each frame with `palette: :adaptive` in `GIF.encode`, which gave the same result as `:global`.
 - Store only the pixels that changed in APNG frames. A recording whose cursor and clock change in opposite corners takes 99 KB instead of 815 KB.
