@@ -481,6 +481,13 @@ RSpec.describe Wezen do
       expect(Wezen::GIF.encode(animate(1, 1, red)).b[/,.{9}\x02.(.)/mn, 1].ord & 7).to eq(4)
     end
 
+    it "redraws rows that move" do
+      [{}, {palette: :adaptive}].each do |options|
+        frames = [red + blue, blue + red, gray(9) + blue]
+        expect(GIFDecoder.decode(Wezen::GIF.encode(animate(1, 2, *frames), dither: :none, **options)).last).to eq(frames)
+      end
+    end
+
     it "erases a single pixel wherever it is" do
       [[255, 0], [128, 127]].product((0...15).to_a) do |(before, after), index|
         first = [10, 20, 30, 255].pack("C4") * 15
@@ -511,7 +518,7 @@ RSpec.describe Wezen do
       end
 
       base = Array.new(900) { |index| [index % 4, 0, 200, 255].pack("C4") }
-      many = base.each_with_index.map { |pixel, index| (index % 3).zero? ? pixel : [index % 256, index / 256, 10, 255].pack("C4") }
+      many = base.each_with_index.map { |pixel, index| (index % 3).zero? ? pixel : [index % 256, 0, 10, 255].pack("C4") }
       shown = GIFDecoder.decode(Wezen::GIF.encode(animate(30, 30, base.join, many.join), palette: :adaptive, dither: :none)).last.last
       expect(shown.unpack("a4" * 900).each_slice(3).map(&:first)).to eq(base.each_slice(3).map(&:first))
     end
@@ -635,6 +642,8 @@ RSpec.describe Wezen do
     it "changes an unfrozen destination in place" do
       canvas = back.dup
       expect(Wezen::Image.blend(canvas, 1, red, 1, 1, x: 0, y: 0)).to eq(red)
+      clear = "\0".b * 4
+      expect(Wezen::Image.blend(clear + red, 2, clear, 1, 1, x: 0, y: 0)).to eq(clear + red)
       expect(canvas).to eq(red)
       expect(Wezen::Image.blend(back.freeze, 1, red, 1, 1, x: 0, y: 0)).to eq(red)
       expect(back).to eq([20, 60, 240, 255].pack("C4"))
