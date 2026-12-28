@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require "tmpdir"
 require "wezen"
 require_relative "support/apng_decoder"
 require_relative "support/gif_decoder"
